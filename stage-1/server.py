@@ -36,12 +36,22 @@ class State:
 
     def execute(self, token, method, path, query, body, key):
         caller = self.domain.authenticate(token)
-        apply = self.domain.prepare(caller, method, path, query, body)
         if method == "GET":
-            return apply(), False
-        if not isinstance(key, str) or not 1 <= len(key) <= 200:
-            raise Error(422, "validation_failed")
+            return self.domain.prepare(caller, method, path, query, body)(), False
+        valid_key = isinstance(key, str) and 1 <= len(key) <= 200
         identity = caller, key
+        try:
+            apply = self.domain.prepare(caller, method, path, query, body)
+        except Error as error:
+            # Path and body errors precede key checks. Remember a first refusal
+            # because the path may become valid after advisory publication.
+            if not valid_key or identity in self.replies:
+                raise
+            reply = failure(*error.args)
+            self.replies[identity] = (path, encode(body)), reply
+            return reply, True
+        if not valid_key:
+            raise Error(422, "validation_failed")
         signature = path, encode(body)
         if identity in self.replies:
             original, reply = self.replies[identity]
