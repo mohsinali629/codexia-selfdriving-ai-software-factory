@@ -304,8 +304,8 @@ class Domain:
                 late += overdue
                 exploited += flagged
                 risk += criticality * adv["severity"] * (10 if flagged else 1) * (5 if overdue else 1)
-        return 200, {"summary": dict(day=self.day, open_exposures=count, overdue=late,
-                                     exploited_open=exploited, risk=risk)}
+        return 200, dict(day=self.day, open_exposures=count, overdue=late,
+                         exploited_open=exploited, risk=risk)
 
     def plan(self, _, body):
         day, slots = body["day"], body["slots"]
