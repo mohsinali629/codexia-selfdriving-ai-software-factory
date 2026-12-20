@@ -1,0 +1,15 @@
+{
+  "workspace": "D:\\Dark Factory Hackathon\\band-work",
+  "sessions": 3,
+  "models": {
+    "gpt-6.3-astra": {
+      "input": 1460105,
+      "cache_write": 0,
+      "cache_read": 69673451,
+      "output": 118039,
+      "first": "2026-12-20T06:51:25.335Z",
+      "last": "2026-12-20T20:31:10.176Z",
+      "sessions": 3
+    }
+  }
+}
