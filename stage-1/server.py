@@ -1,0 +1,182 @@
+"""Single writer HTTP API with a crash-durable, replayable command history."""
+import hashlib
+import json
+import os
+import sqlite3
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qsl, unquote, urlsplit
+
+from domain import Domain, Error
+
+
+def encode(value):
+    return json.dumps(value, separators=(",", ":"), sort_keys=True, allow_nan=False)
+
+
+def reject(*_):
+    raise ValueError("invalid JSON")
+
+
+def unique(items):
+    obj = dict(items)
+    if len(obj) != len(items):
+        reject()
+    return obj
+
+
+def failure(status, code):
+    return status, {"error": {"code": code, "message": code.replace("_", " ")}}
+
+
+class State:
+    def __init__(self):
+        self.domain = Domain()
+        self.replies = {}
+
+    def execute(self, token, method, path, query, body, key):
+        caller = self.domain.authenticate(token)
+        apply = self.domain.prepare(caller, method, path, query, body)
+        if method == "GET":
+            return apply(), False
+        if not isinstance(key, str) or not 1 <= len(key) <= 200:
+            raise Error(422, "validation_failed")
+        identity = caller, key
+        signature = path, encode(body)
+        if identity in self.replies:
+            original, reply = self.replies[identity]
+            if signature != original:
+                raise Error(409, "idempotency_key_reuse")
+            return reply, False
+        try:
+            if body["day"] < self.domain.day:
+                raise Error(409, "stale_time")
+            status, value = apply()
+            self.domain.day = body["day"]
+            # Snapshot mutable domain records for future retries.
+            reply = status, json.loads(encode(value))
+        except Error as error:
+            reply = failure(*error.args)
+        self.replies[identity] = signature, reply
+        return reply, True
+
+
+def restore(events):
+    state = State()
+    if events:
+        state.domain.reset(events[0])
+        for event in events[1:]:
+            if type(event) is not list or len(event) != 4:
+                reject()
+            token, path, body, key = event
+            _, recorded = state.execute(token, "POST", path, {}, body, key)
+            if not recorded:
+                reject()
+    return state
+
+
+def export(events):
+    digest = hashlib.sha256(encode(events).encode()).hexdigest()
+    return {"history": events, "sha256": digest}
+
+
+class Service:
+    def __init__(self, filename):
+        self.lock = threading.Lock()
+        self.db = sqlite3.connect(filename, check_same_thread=False)
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA synchronous=FULL")
+        self.db.execute("CREATE TABLE IF NOT EXISTS history (event TEXT NOT NULL)")
+        self.state = restore(self.history())
+
+    def history(self):
+        return [json.loads(row[0]) for row in
+                self.db.execute("SELECT event FROM history ORDER BY rowid")]
+
+    def replace(self, events):
+        candidate = restore(events)
+        with self.db:
+            self.db.execute("DELETE FROM history")
+            self.db.executemany("INSERT INTO history VALUES (?)",
+                                ((encode(event),) for event in events))
+        self.state = candidate
+
+    def dispatch(self, method, path, query, token, key, body):
+        if method == "GET" and path == "/health":
+            return 200, {"ready": True}
+        if method == "GET" and path == "/_test/export":
+            return 200, export(self.history())
+        if method == "POST" and path == "/_test/reset":
+            self.replace([body])
+            return 204, None
+        if method == "POST" and path == "/_test/import":
+            if not isinstance(body, dict) or type(body.get("history")) is not list:
+                reject()
+            if body != export(body["history"]):
+                reject()
+            try:
+                self.replace(body["history"])
+            except Error:
+                reject()
+            return 204, None
+        reply, recorded = self.state.execute(token, method, path, query, body, key)
+        if recorded:
+            try:
+                with self.db:
+                    self.db.execute("INSERT INTO history VALUES (?)",
+                                    (encode([token, path, body, key]),))
+            except Exception:
+                self.state = restore(self.history())
+                raise
+        return reply
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
+
+    def log_message(self, *args):
+        pass
+
+    def handle_request(self):
+        body = None
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if size < 0 or self.headers.get("Transfer-Encoding"):
+                self.close_connection = True
+                reject()
+            raw = self.rfile.read(size)
+            if raw:
+                try:
+                    body = json.loads(raw.decode(), object_pairs_hook=unique,
+                                      parse_constant=reject)
+                except (ValueError, RecursionError):
+                    body = None  # Let authorization and path checks run first.
+            url = urlsplit(self.path)
+            auth = self.headers.get("Authorization", "")
+            token = auth[7:] if auth.startswith("Bearer ") else None
+            with service.lock:
+                status, value = service.dispatch(
+                    self.command, unquote(url.path),
+                    dict(parse_qsl(url.query, keep_blank_values=True)),
+                    token, self.headers.get("Idempotency-Key"), body)
+                data = b"" if status == 204 else encode(value).encode()
+        except Error as error:
+            status, value = failure(*error.args)
+            data = encode(value).encode()
+        except (ValueError, TypeError, KeyError, RecursionError, AttributeError):
+            status, value = failure(422, "validation_failed")
+            data = encode(value).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_GET = do_POST = handle_request
+
+
+if __name__ == "__main__":
+    service = Service(os.getenv("DATABASE", "exposure.sqlite"))
+    ThreadingHTTPServer.request_queue_size = 128
+    ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "8080"))), Handler).serve_forever()
