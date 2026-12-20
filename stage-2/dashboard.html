@@ -23,7 +23,8 @@ input,button,select{font:inherit;font-size:15px;min-height:44px;border:1px solid
 input{width:100%;font-weight:400}
 button,select{cursor:pointer}
 button{font-weight:600}
-button:hover{background:#e1eeeb}
+button:enabled:hover{background:#e1eeeb}
+button:disabled{cursor:not-allowed;color:#63757a;background:#e8eeec}
 button[type=submit]{background:#006b5b;color:white;border-color:#006b5b}
 button[type=submit]:hover{background:#005248}
 :focus-visible{outline:3px solid #e7a23d;outline-offset:3px}
@@ -64,7 +65,7 @@ header small{letter-spacing:1px}.bar{padding:18px}
 <form>
 <label>Operations token<input type="text" data-testid="dashboard-token" autocomplete="off" spellcheck="false" placeholder="Enter your ops token"></label>
 <div class="actions"><button type="submit" data-testid="dashboard-open">Open fleet</button>
-<button type="button" data-testid="dashboard-refresh">Refresh</button></div>
+<button type="button" data-testid="dashboard-refresh" disabled>Refresh</button></div>
 </form>
 <div role="alert" hidden data-testid="dashboard-error"></div>
 <section hidden id="fleet">
@@ -116,10 +117,13 @@ function render(summary, page) {
   find('#empty').hidden = !!rows.children.length;
   find('#count').textContent = page.has_more ? 'Showing the first 50 matches' : rows.children.length+' matching';
   fleet.hidden = false;
+  refresh.disabled = false;
 }
+const refresh = find('button[type=button]');
 let generation = 0;
 function clearFleet() {
   generation++;
+  refresh.disabled = true;
   fleet.hidden = errorBox.hidden = true;
   rows.replaceChildren();
   find('#metrics').replaceChildren();
@@ -148,8 +152,9 @@ async function load(event) {
   }
 }
 find('form').onsubmit = load;
-find('button[type=button]').onclick = load;
-find('select').onchange = load;
+refresh.onclick = find('select').onchange = event => {
+  if (!refresh.disabled) return load(event);
+};
 find('input').oninput = clearFleet;
 </script>
 </html>
