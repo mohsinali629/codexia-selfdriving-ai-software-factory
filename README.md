@@ -4,6 +4,19 @@ Architect, Builder and Sentinel built Exposure in four stages. Each time the tea
 
 All four stages passed. The final revision passed 32 of 32 checks and recorded a loss 78.7% below the baseline.
 
+## Team & Hackathon Track
+
+Our team is participating in the **Starfield Labs Dark Factory Hackathon 2026** under the **Exposure Track**. We bring together expertise in artificial intelligence, backend engineering, API design, and research to build an intelligent, reliable, and impactful solution.
+
+| Team Member | Role |
+|-------------|------|
+| Sana Tariq | Team Leader |
+| Mohsin Ali | AI Developer |
+| Eesha Tariq | AI Engineer |
+| Farooq Karim | Backend Developer |
+| Ammar Tahir | API Designer |
+| Sadaf Habib | AI Developer & Research Contributor |
+
 ## Results by revision
 
 Architect reported these results on 21 December 2026. Each row describes a separate run against that stage’s baseline.
@@ -23,8 +36,10 @@ The original run used Windows with Ubuntu 24.04 under WSL2, Docker running Linux
 
 Open a WSL shell at the root of a fresh clone and activate the harness environment. The first command below uses the absolute path verified during the run. Replace it with the absolute path to your clone’s root, keeping the quotes. The second command prints the full commit IDs and subjects for all four stages.
 
+Open a WSL shell at the root of a fresh clone and activate the harness environment. Replace the path below with the absolute path to your clone's root, keeping the quotes. The second command prints the full commit IDs and subjects for all four stages.
+
 ```bash
-harness check --track exposure "/mnt/d/Dark Factory Hackathon/band-work/result"
+harness check --track exposure "/absolute/path/to/your/clone"
 git show -s --format='%H %s' 77a4bbcc 2a59eea1 131e990b e78cc2fd
 ```
 
