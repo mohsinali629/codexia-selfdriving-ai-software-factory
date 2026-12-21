@@ -36,8 +36,6 @@ The original run used Windows with Ubuntu 24.04 under WSL2, Docker running Linux
 
 Open a WSL shell at the root of a fresh clone and activate the harness environment. The first command below uses the absolute path verified during the run. Replace it with the absolute path to your clone’s root, keeping the quotes. The second command prints the full commit IDs and subjects for all four stages.
 
-Open a WSL shell at the root of a fresh clone and activate the harness environment. Replace the path below with the absolute path to your clone's root, keeping the quotes. The second command prints the full commit IDs and subjects for all four stages.
-
 ```bash
 harness check --track exposure "/absolute/path/to/your/clone"
 git show -s --format='%H %s' 77a4bbcc 2a59eea1 131e990b e78cc2fd
